@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>João Carlos — Guia de Animes</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Remixicon for icons -->
+  <link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <nav class="navbar" id="navbar">
+    <div class="nav-left">
+      <a href="#" class="logo" onclick="showPage('home')">
+        <i class="ri-play-circle-fill"></i> João Carlos
+      </a>
+      <ul class="nav-links">
+        <li><a href="#" onclick="showPage('home')">Início</a></li>
+        <li><a href="#" onclick="showPage('search')">Explorar</a></li>
+        <li><a href="#" onclick="showPage('favorites')">Favoritos <span class="fav-count" id="navFavCount"></span></a></li>
+      </ul>
+    </div>
+    <div class="nav-right">
+      <div class="search-bar">
+        <i class="ri-search-line"></i>
+        <input type="text" id="searchInput" placeholder="Buscar anime..." autocomplete="off" />
+      </div>
+      <button class="btn-top" onclick="showPage('search')">Melhores Animes</button>
+      <button class="btn-top" onclick="showPage('trailers')"><i class="ri-film-line"></i> Trailers</button>
+      <div id="userProfile" class="user-profile" style="display:none;">
+        <img id="userPhoto" src="" alt="Perfil" class="user-photo" />
+        <span id="userName" class="user-name"></span>
+        <button class="btn-logout" onclick="handleLogout()"><i class="ri-logout-box-line"></i></button>
+      </div>
+      <div id="googleLoginDiv" class="google-login-container"></div>
+    </div>
+  </nav>
+
+  <!-- HERO BANNER -->
+  <section class="hero" id="heroSection">
+    <div class="hero-overlay"></div>
+    <div class="hero-content" id="heroContent">
+      <div class="hero-badge">🔥 Em destaque</div>
+      <h1 id="heroTitle">Carregando...</h1>
+      <p id="heroDesc">Aguarde enquanto buscamos os melhores animes para você.</p>
+      <div class="hero-meta" id="heroMeta"></div>
+      <div class="hero-actions">
+        <button class="btn-primary" id="heroWatchBtn"><i class="ri-play-fill"></i> Ver Detalhes</button>
+        <button class="btn-secondary" id="heroFavBtn"><i class="ri-heart-line"></i> Favoritar</button>
+      </div>
+    </div>
+    <div class="hero-img-wrap">
+      <img id="heroImg" src="" alt="Anime em destaque" />
+    </div>
+  </section>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content">
+
+    <!-- HOME PAGE -->
+    <div id="homePage" class="page active">
+      <!-- Top da Semana -->
+      <section class="section">
+        <div class="section-header">
+          <h2><i class="ri-fire-line"></i> Top da Semana</h2>
+          <a href="#" onclick="showPage('search')" class="see-all">Ver todos <i class="ri-arrow-right-line"></i></a>
+        </div>
+        <div class="cards-grid" id="topWeekGrid"></div>
+      </section>
+
+      <!-- Populares -->
+      <section class="section">
+        <div class="section-header">
+          <h2><i class="ri-star-line"></i> Mais Populares</h2>
+          <a href="#" onclick="loadMore()" class="see-all">Carregar mais <i class="ri-refresh-line"></i></a>
+        </div>
+        <div class="cards-grid" id="popularGrid"></div>
+      </section>
+
+      <!-- Lançamentos -->
+      <section class="section">
+        <div class="section-header">
+          <h2><i class="ri-calendar-line"></i> Lançamentos Recentes</h2>
+        </div>
+        <div class="cards-grid" id="recentGrid"></div>
+      </section>
+    </div>
+
+    <!-- SEARCH PAGE -->
+    <div id="searchPage" class="page">
+      <div class="search-page-header">
+        <h2>Explorar Animes</h2>
+        <div class="filters">
+          <select id="filterGenre" onchange="applyFilters()">
+            <option value="">Todos os Gêneros</option>
+            <option value="1">Ação</option>
+            <option value="2">Aventura</option>
+            <option value="4">Comédia</option>
+            <option value="8">Drama</option>
+            <option value="10">Fantasia</option>
+            <option value="14">Horror</option>
+            <option value="22">Romance</option>
+            <option value="24">Sci-Fi</option>
+            <option value="36">Slice of Life</option>
+            <option value="37">Sobrenatural</option>
+          </select>
+          <select id="filterStatus" onchange="applyFilters()">
+            <option value="">Todos os Status</option>
+            <option value="airing">Em exibição</option>
+            <option value="complete">Completo</option>
+            <option value="upcoming">Em breve</option>
+          </select>
+          <select id="filterScore" onchange="applyFilters()">
+            <option value="">Qualquer nota</option>
+            <option value="9">9+ ⭐</option>
+            <option value="8">8+ ⭐</option>
+            <option value="7">7+ ⭐</option>
+          </select>
+        </div>
+      </div>
+      <div class="cards-grid" id="searchGrid"></div>
+      <div class="load-more-wrap">
+        <button class="btn-load-more" id="loadMoreSearch" onclick="loadMoreSearch()">
+          <i class="ri-refresh-line"></i> Carregar mais
+        </button>
+      </div>
+    </div>
+
+    <!-- FAVORITES PAGE -->
+    <div id="favoritesPage" class="page">
+      <div class="search-page-header">
+        <h2><i class="ri-heart-fill"></i> Meus Favoritos</h2>
+      </div>
+      <div class="cards-grid" id="favoritesGrid"></div>
+      <div class="empty-state" id="favEmpty" style="display:none;">
+        <i class="ri-heart-3-line"></i>
+        <p>Você ainda não tem favoritos.</p>
+        <button onclick="showPage('home')" class="btn-primary">Explorar animes</button>
+      </div>
+    </div>
+
+    <!-- DETAIL PAGE -->
+    <div id="detailPage" class="page">
+      <button class="btn-back" onclick="goBack()"><i class="ri-arrow-left-line"></i> Voltar</button>
+      <div id="detailContent"></div>
+    </div>
+
+    <!-- TRAILERS PAGE -->
+    <div id="trailersPage" class="page">
+      <div class="search-page-header">
+        <h2><i class="ri-film-line"></i> Trailers & Onde Assistir</h2>
+        <div class="filters">
+          <select id="filterSeason" onchange="loadTrailers()">
+            <option value="2024-winter">Inverno 2024</option>
+            <option value="2024-spring">Primavera 2024</option>
+            <option value="2024-summer">Verão 2024</option>
+            <option value="2024-fall">Outono 2024</option>
+            <option value="2025-winter">Inverno 2025</option>
+            <option value="2025-spring">Primavera 2025</option>
+            <option value="2025-summer">Verão 2025</option>
+            <option value="2025-fall">Outono 2025</option>
+            <option value="2026-winter">Inverno 2026</option>
+          </select>
+        </div>
+      </div>
+      <div class="trailers-grid" id="trailersGrid"></div>
+    </div>
+
+  </main>
+
+  <!-- TOAST NOTIFICATION -->
+  <div class="toast" id="toast"></div>
+
+  <!-- LOADING SPINNER -->
+  <div class="spinner-overlay" id="spinner">
+    <div class="spinner"></div>
+  </div>
+
+  <footer class="footer">
+    <div class="footer-content">
+      <p>João Carlos &copy; 2026 — Dados fornecidos por <a href="https://jikan.moe" target="_blank">Jikan API (MyAnimeList)</a></p>
+      <div class="footer-social">
+        <a href="https://instagram.com/joao_carlos_alves7" target="_blank" title="Instagram" class="social-link">
+          <i class="ri-instagram-line"></i> @joao_carlos_alves7
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
