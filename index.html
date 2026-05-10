@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -13,7 +14,78 @@
 </head>
 <body>
 
-  <!-- NAVBAR -->
+  <!-- TELA DE LOGIN ESTILO GOOGLE -->
+  <div id="loginScreen" class="glogin-screen" style="display:none;">
+    <div class="glogin-card">
+
+      <!-- Logo Google -->
+      <div class="glogin-logo">
+        <svg viewBox="0 0 74 24" width="74" height="24">
+          <path d="M19.8 12.2c0-.6-.1-1.3-.2-1.8H10v3.4h5.5c-.2 1.2-1 2.3-2 3v2.5h3.3c1.9-1.8 3-4.4 3-7.1z" fill="#4285F4"/>
+          <path d="M10 20c2.7 0 5-0.9 6.7-2.4l-3.3-2.5c-.9.6-2.1 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H1v2.6C2.8 17.8 6.2 20 10 20z" fill="#34A853"/>
+          <path d="M4.4 12c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V5.4H1C.4 6.6 0 8 0 9.5s.4 2.9 1 4.1L4.4 12z" fill="#FBBC05"/>
+          <path d="M10 3.8c1.5 0 2.8.5 3.8 1.5l2.8-2.8C14.9.9 12.7 0 10 0 6.2 0 2.8 2.2 1 5.4l3.4 2.6C5.2 5.6 7.4 3.8 10 3.8z" fill="#EA4335"/>
+          <text x="22" y="18" font-family="'Product Sans',Arial,sans-serif" font-size="22" fill="#5f6368">Google</text>
+        </svg>
+      </div>
+
+      <h1 class="glogin-title">Fazer login</h1>
+      <p class="glogin-subtitle">Use sua Conta do Google</p>
+
+      <!-- Etapa 1: Email -->
+      <div id="gloginStepEmail" class="glogin-step">
+        <div class="glogin-field">
+          <input type="email" id="gloginEmail" class="glogin-input" placeholder=" " autocomplete="email" />
+          <label class="glogin-label">E-mail ou telefone</label>
+        </div>
+        <p class="glogin-hint">Esqueceu o e-mail? <a href="#" class="glogin-link">Encontrar conta</a></p>
+        <div class="glogin-actions">
+          <a href="#" class="glogin-link">Criar conta</a>
+          <button class="glogin-btn-next" onclick="gloginNextStep()">Próxima</button>
+        </div>
+      </div>
+
+      <!-- Etapa 2: Senha -->
+      <div id="gloginStepPass" class="glogin-step" style="display:none;">
+        <div class="glogin-email-display" id="gloginEmailDisplay"></div>
+        <div class="glogin-field">
+          <input type="password" id="gloginPass" class="glogin-input" placeholder=" " autocomplete="current-password" />
+          <label class="glogin-label">Digite sua senha</label>
+          <button class="glogin-pass-toggle" onclick="gloginTogglePass()" type="button">
+            <i class="ri-eye-line" id="gloginEyeIcon"></i>
+          </button>
+        </div>
+        <p class="glogin-hint"><a href="#" class="glogin-link">Esqueceu a senha?</a></p>
+        <div class="glogin-actions">
+          <button class="glogin-btn-back" onclick="gloginBackStep()">Voltar</button>
+          <button class="glogin-btn-next" onclick="gloginSubmit()">Próxima</button>
+        </div>
+      </div>
+
+      <!-- Etapa 3: Perfil carregado -->
+      <div id="gloginStepDone" class="glogin-step" style="display:none;">
+        <div class="glogin-avatar-wrap">
+          <img id="gloginAvatar" src="" class="glogin-avatar" alt="Foto" />
+        </div>
+        <p class="glogin-welcome" id="gloginWelcomeName"></p>
+        <p class="glogin-email-small" id="gloginWelcomeEmail"></p>
+        <button class="glogin-btn-next" style="width:100%;margin-top:24px;" onclick="gloginConfirm()">
+          Continuar
+        </button>
+      </div>
+
+    </div>
+
+    <!-- Rodapé estilo Google -->
+    <div class="glogin-footer">
+      <a href="#" class="glogin-footer-link">Português (Brasil)</a>
+      <div class="glogin-footer-links">
+        <a href="#" class="glogin-footer-link">Ajuda</a>
+        <a href="#" class="glogin-footer-link">Privacidade</a>
+        <a href="#" class="glogin-footer-link">Termos</a>
+      </div>
+    </div>
+  </div>
   <nav class="navbar" id="navbar">
     <div class="nav-left">
       <a href="#" class="logo" onclick="showPage('home')">
@@ -22,6 +94,7 @@
       <ul class="nav-links">
         <li><a href="#" onclick="showPage('home')">Início</a></li>
         <li><a href="#" onclick="showPage('search')">Explorar</a></li>
+        <li><a href="#" onclick="showPage('seasons')">Temporadas</a></li>
         <li><a href="#" onclick="showPage('favorites')">Favoritos <span class="fav-count" id="navFavCount"></span></a></li>
       </ul>
     </div>
@@ -31,10 +104,11 @@
         <input type="text" id="searchInput" placeholder="Buscar anime..." autocomplete="off" />
       </div>
       <button class="btn-top" onclick="showPage('search')">Melhores Animes</button>
+      <button class="btn-top" onclick="showPage('seasons')"><i class="ri-calendar-2-line"></i> Temporadas</button>
       <button class="btn-top" onclick="showPage('trailers')"><i class="ri-film-line"></i> Trailers</button>
       <div id="userProfile" class="user-profile" style="display:none;">
-        <img id="userPhoto" src="" alt="Perfil" class="user-photo" />
-        <span id="userName" class="user-name"></span>
+        <img id="userPhoto" src="" alt="Perfil" class="user-photo" onclick="showPage('profile')" style="cursor:pointer;" title="Ver perfil" />
+        <span id="userName" class="user-name" onclick="showPage('profile')" style="cursor:pointer;"></span>
         <button class="btn-logout" onclick="handleLogout()"><i class="ri-logout-box-line"></i></button>
       </div>
       <div id="googleLoginDiv" class="google-login-container"></div>
@@ -144,6 +218,229 @@
       </div>
     </div>
 
+    <!-- SEASONS PAGE -->
+    <div id="seasonsPage" class="page">
+      <div class="search-page-header">
+        <h2><i class="ri-calendar-2-line"></i> Temporadas</h2>
+        <p class="seasons-subtitle">Selecione o ano e a temporada para ver os animes</p>
+      </div>
+
+      <!-- Seletor visual de temporada -->
+      <div class="season-selector">
+        <div class="season-year-row">
+          <button class="season-year-btn" onclick="changeSeasonYear(-1)"><i class="ri-arrow-left-s-line"></i></button>
+          <span class="season-year-display" id="seasonYearDisplay">2025</span>
+          <button class="season-year-btn" onclick="changeSeasonYear(1)"><i class="ri-arrow-right-s-line"></i></button>
+        </div>
+        <div class="season-tabs">
+          <button class="season-tab active" data-season="winter" onclick="selectSeasonTab(this, 'winter')">
+            <i class="ri-snowy-line"></i> Inverno
+            <span class="season-months">Jan – Mar</span>
+          </button>
+          <button class="season-tab" data-season="spring" onclick="selectSeasonTab(this, 'spring')">
+            <i class="ri-plant-line"></i> Primavera
+            <span class="season-months">Abr – Jun</span>
+          </button>
+          <button class="season-tab" data-season="summer" onclick="selectSeasonTab(this, 'summer')">
+            <i class="ri-sun-line"></i> Verão
+            <span class="season-months">Jul – Set</span>
+          </button>
+          <button class="season-tab" data-season="fall" onclick="selectSeasonTab(this, 'fall')">
+            <i class="ri-leaf-line"></i> Outono
+            <span class="season-months">Out – Dez</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Filtros rápidos -->
+      <div class="season-filters">
+        <button class="season-filter-btn active" data-type="" onclick="filterSeasonType(this, '')">Todos</button>
+        <button class="season-filter-btn" data-type="tv" onclick="filterSeasonType(this, 'tv')">TV</button>
+        <button class="season-filter-btn" data-type="movie" onclick="filterSeasonType(this, 'movie')">Filme</button>
+        <button class="season-filter-btn" data-type="ova" onclick="filterSeasonType(this, 'ova')">OVA</button>
+        <button class="season-filter-btn" data-type="special" onclick="filterSeasonType(this, 'special')">Especial</button>
+        <div class="season-count" id="seasonCount"></div>
+      </div>
+
+      <div class="cards-grid" id="seasonsGrid"></div>
+      <div class="empty-state" id="seasonsEmpty" style="display:none;">
+        <i class="ri-calendar-close-line"></i>
+        <p>Nenhum anime encontrado para esta temporada.</p>
+      </div>
+    </div>
+
+    <!-- PROFILE PAGE -->
+    <div id="profilePage" class="page">
+      <div class="profile-page-wrap">
+
+        <!-- Banner + Avatar -->
+        <div class="profile-banner">
+          <div class="profile-banner-bg" id="profileBannerBg"></div>
+          <div class="profile-banner-actions">
+            <button class="profile-banner-edit-btn" onclick="triggerBannerUpload()" title="Mudar capa">
+              <i class="ri-image-edit-line"></i> Mudar capa
+            </button>
+          </div>
+          <div class="profile-avatar-wrap">
+            <img id="profileAvatarImg" src="" alt="Foto de perfil" class="profile-avatar-big" />
+            <button class="profile-avatar-edit-btn" onclick="triggerAvatarUpload()" title="Mudar foto">
+              <i class="ri-camera-fill"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Inputs ocultos para upload -->
+        <input type="file" id="avatarFileInput" accept="image/*" style="display:none" onchange="handleAvatarUpload(event)" />
+        <input type="file" id="bannerFileInput" accept="image/*" style="display:none" onchange="handleBannerUpload(event)" />
+
+        <!-- Info do perfil -->
+        <div class="profile-info-section">
+          <div class="profile-name-row">
+            <div>
+              <h1 class="profile-display-name" id="profileDisplayName">—</h1>
+              <p class="profile-email-text" id="profileEmailText">—</p>
+            </div>
+            <button class="btn-primary" onclick="openEditProfileModal()">
+              <i class="ri-edit-line"></i> Editar perfil
+            </button>
+          </div>
+
+          <!-- Stats -->
+          <div class="profile-stats-row">
+            <div class="profile-stat-box">
+              <span class="profile-stat-num" id="statFavCount">0</span>
+              <span class="profile-stat-label">Favoritos</span>
+            </div>
+            <div class="profile-stat-box">
+              <span class="profile-stat-num" id="statCommentCount">0</span>
+              <span class="profile-stat-label">Comentários</span>
+            </div>
+            <div class="profile-stat-box">
+              <span class="profile-stat-num" id="statMemberSince">—</span>
+              <span class="profile-stat-label">Membro desde</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="profile-tabs">
+          <button class="profile-tab active" onclick="switchProfileTab(this,'favs')">
+            <i class="ri-heart-line"></i> Favoritos
+          </button>
+          <button class="profile-tab" onclick="switchProfileTab(this,'comments')">
+            <i class="ri-chat-3-line"></i> Comentários
+          </button>
+          <button class="profile-tab" onclick="switchProfileTab(this,'settings')">
+            <i class="ri-settings-3-line"></i> Configurações
+          </button>
+        </div>
+
+        <!-- Tab: Favoritos -->
+        <div id="profileTabFavs" class="profile-tab-content active">
+          <div class="cards-grid" id="profileFavsGrid"></div>
+          <div class="empty-state" id="profileFavsEmpty" style="display:none;">
+            <i class="ri-heart-3-line"></i>
+            <p>Nenhum favorito ainda.</p>
+            <button class="btn-primary" onclick="showPage('home')">Explorar animes</button>
+          </div>
+        </div>
+
+        <!-- Tab: Comentários -->
+        <div id="profileTabComments" class="profile-tab-content" style="display:none;">
+          <div id="profileCommentsList"></div>
+          <div class="empty-state" id="profileCommentsEmpty" style="display:none;">
+            <i class="ri-chat-3-line"></i>
+            <p>Nenhum comentário ainda.</p>
+          </div>
+        </div>
+
+        <!-- Tab: Configurações -->
+        <div id="profileTabSettings" class="profile-tab-content" style="display:none;">
+          <div class="profile-settings-list">
+
+            <div class="profile-settings-group">
+              <h3 class="profile-settings-title"><i class="ri-user-line"></i> Conta</h3>
+              <div class="profile-settings-item" onclick="openEditProfileModal()">
+                <div class="profile-settings-item-info">
+                  <span class="profile-settings-item-label">Nome de exibição</span>
+                  <span class="profile-settings-item-value" id="settingsNameVal">—</span>
+                </div>
+                <i class="ri-arrow-right-s-line"></i>
+              </div>
+              <div class="profile-settings-item" onclick="triggerAvatarUpload()">
+                <div class="profile-settings-item-info">
+                  <span class="profile-settings-item-label">Foto de perfil</span>
+                  <span class="profile-settings-item-value">Alterar imagem</span>
+                </div>
+                <i class="ri-arrow-right-s-line"></i>
+              </div>
+              <div class="profile-settings-item" onclick="triggerBannerUpload()">
+                <div class="profile-settings-item-info">
+                  <span class="profile-settings-item-label">Imagem de capa</span>
+                  <span class="profile-settings-item-value">Alterar capa</span>
+                </div>
+                <i class="ri-arrow-right-s-line"></i>
+              </div>
+            </div>
+
+            <div class="profile-settings-group">
+              <h3 class="profile-settings-title"><i class="ri-database-2-line"></i> Dados</h3>
+              <div class="profile-settings-item" onclick="exportProfileData()">
+                <div class="profile-settings-item-info">
+                  <span class="profile-settings-item-label">Exportar meus dados</span>
+                  <span class="profile-settings-item-value">Favoritos e comentários</span>
+                </div>
+                <i class="ri-download-line"></i>
+              </div>
+              <div class="profile-settings-item danger" onclick="confirmClearFavorites()">
+                <div class="profile-settings-item-info">
+                  <span class="profile-settings-item-label">Limpar favoritos</span>
+                  <span class="profile-settings-item-value">Remove todos os favoritos</span>
+                </div>
+                <i class="ri-delete-bin-line"></i>
+              </div>
+            </div>
+
+            <div class="profile-settings-group">
+              <h3 class="profile-settings-title"><i class="ri-shield-line"></i> Sessão</h3>
+              <div class="profile-settings-item danger" onclick="handleLogout()">
+                <div class="profile-settings-item-info">
+                  <span class="profile-settings-item-label">Sair da conta</span>
+                  <span class="profile-settings-item-value">Encerrar sessão atual</span>
+                </div>
+                <i class="ri-logout-box-line"></i>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- MODAL EDITAR PERFIL -->
+    <div id="editProfileModal" class="ep-modal-overlay" style="display:none;">
+      <div class="ep-modal" style="max-width:440px;">
+        <button class="ep-modal-close" onclick="closeEditProfileModal()"><i class="ri-close-line"></i></button>
+        <h3 style="margin-bottom:20px;font-size:1.1rem;">Editar perfil</h3>
+
+        <div class="glogin-field" style="margin-bottom:20px;">
+          <input type="text" id="editNameInput" class="glogin-input" placeholder=" " />
+          <label class="glogin-label">Nome de exibição</label>
+        </div>
+
+        <div class="glogin-field" style="margin-bottom:20px;">
+          <input type="text" id="editBioInput" class="glogin-input" placeholder=" " />
+          <label class="glogin-label">Bio (opcional)</label>
+        </div>
+
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+          <button class="glogin-btn-back" onclick="closeEditProfileModal()">Cancelar</button>
+          <button class="glogin-btn-next" onclick="saveProfileEdit()">Salvar</button>
+        </div>
+      </div>
+    </div>
+
     <!-- DETAIL PAGE -->
     <div id="detailPage" class="page">
       <button class="btn-back" onclick="goBack()"><i class="ri-arrow-left-line"></i> Voltar</button>
@@ -192,6 +489,8 @@
     </div>
   </footer>
 
+  <!-- Google Identity Services -->
+  <script src="https://accounts.google.com/gsi/client" async></script>
   <script src="script.js"></script>
 </body>
 </html>

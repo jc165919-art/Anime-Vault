@@ -32,6 +32,56 @@ async function fetchAPI(endpoint) {
   return res.json();
 }
 
+// ── TRADUÇÃO (Google Translate → fallback MyMemory) ──
+const _translateCache = new Map();
+
+async function translateToPT(text) {
+  if (!text) return text;
+  if (_translateCache.has(text)) return _translateCache.get(text);
+
+  const chunk = text.slice(0, 800);
+
+  // Tentativa 1: Google Translate (endpoint público, sem chave)
+  try {
+    const url = 'https://translate.googleapis.com/translate_a/single'
+      + '?client=gtx&sl=en&tl=pt-BR&dt=t'
+      + '&q=' + encodeURIComponent(chunk);
+
+    const res  = await fetch(url);
+    if (res.ok) {
+      const data = await res.json();
+      const translated = Array.isArray(data?.[0])
+        ? data[0].map(seg => seg?.[0] ?? '').join('').trim()
+        : '';
+
+      if (translated && !translated.startsWith('MYMEMORY')) {
+        _translateCache.set(text, translated);
+        return translated;
+      }
+    }
+  } catch { /* tenta próximo */ }
+
+  // Tentativa 2: MyMemory (fallback)
+  try {
+    const url2 = 'https://api.mymemory.translated.net/get'
+      + '?q=' + encodeURIComponent(chunk.slice(0, 500))
+      + '&langpair=en|pt-BR';
+
+    const res2  = await fetch(url2);
+    const data2 = await res2.json();
+    const t2    = data2?.responseData?.translatedText || '';
+
+    if (t2 && !t2.toUpperCase().includes('MYMEMORY WARNING') && data2?.responseStatus !== 429) {
+      _translateCache.set(text, t2);
+      return t2;
+    }
+  } catch { /* ignora */ }
+
+  // Sem tradução disponível: retorna original
+  _translateCache.set(text, text);
+  return text;
+}
+
 function showSpinner()  { document.getElementById('spinner').classList.add('active'); }
 function hideSpinner()  { document.getElementById('spinner').classList.remove('active'); }
 
@@ -48,52 +98,150 @@ window.addEventListener('scroll', () => {
   nav.classList.toggle('scrolled', window.scrollY > 40);
 });
 
-// ── LOGIN SETUP ─────────────────────────────────
+// ── AUTH ──────────────────────────────────────
+const GOOGLE_CLIENT_ID = '';   // ← cole seu Client ID aqui (opcional)
+
 function initLogin() {
-  const loginBtn = document.getElementById('googleLoginDiv');
-  if (loginBtn) {
-    loginBtn.innerHTML = `
-      <button class="btn-login" onclick="showLoginModal()">
-        <i class="ri-user-line"></i> Entrar
-      </button>
-    `;
+  if (currentUser) { showUserProfile(); return; }
+  renderLoginBtn();
+}
+
+function renderLoginBtn() {
+  const container = document.getElementById('googleLoginDiv');
+  if (!container) return;
+  container.style.display = 'block';
+  container.innerHTML = `
+    <button class="btn-google-login" onclick="openLoginScreen()">
+      <svg width="18" height="18" viewBox="0 0 48 48">
+        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+      </svg>
+      Entrar com Google
+    </button>
+  `;
+}
+
+// ── TELA DE LOGIN ESTILO GOOGLE ───────────────
+function openLoginScreen() {
+  document.getElementById('loginScreen').style.display = 'flex';
+  document.getElementById('gloginEmail').value = '';
+  document.getElementById('gloginPass').value  = '';
+  document.getElementById('gloginStepEmail').style.display = 'block';
+  document.getElementById('gloginStepPass').style.display  = 'none';
+  document.getElementById('gloginStepDone').style.display  = 'none';
+  setTimeout(() => document.getElementById('gloginEmail').focus(), 100);
+}
+
+function closeLoginScreen() {
+  document.getElementById('loginScreen').style.display = 'none';
+}
+
+function gloginNextStep() {
+  const email = document.getElementById('gloginEmail').value.trim();
+  if (!email || !email.includes('@')) {
+    _gloginShake('gloginEmail');
+    return;
   }
-  if (currentUser) {
-    showUserProfile();
+  document.getElementById('gloginEmailDisplay').textContent = email;
+  document.getElementById('gloginStepEmail').style.display = 'none';
+  document.getElementById('gloginStepPass').style.display  = 'block';
+  setTimeout(() => document.getElementById('gloginPass').focus(), 100);
+}
+
+function gloginBackStep() {
+  document.getElementById('gloginStepPass').style.display  = 'none';
+  document.getElementById('gloginStepEmail').style.display = 'block';
+  setTimeout(() => document.getElementById('gloginEmail').focus(), 100);
+}
+
+function gloginTogglePass() {
+  const input = document.getElementById('gloginPass');
+  const icon  = document.getElementById('gloginEyeIcon');
+  if (input.type === 'password') {
+    input.type = 'text';
+    icon.className = 'ri-eye-off-line';
+  } else {
+    input.type = 'password';
+    icon.className = 'ri-eye-line';
   }
 }
 
-function showLoginModal() {
-  const userName = prompt('👤 Digite seu nome de usuário:');
-  if (userName && userName.trim()) {
-    currentUser = {
-      name: userName.trim(),
-      picture: `https://ui-avatars.com/api/?name=${encodeURIComponent(userName)}&background=7c3aed&color=fff`
-    };
-    localStorage.setItem('av_user', JSON.stringify(currentUser));
-    showUserProfile();
-    showToast(`👋 Bem-vindo, ${currentUser.name}!`);
-  }
+async function gloginSubmit() {
+  const email = document.getElementById('gloginEmail').value.trim();
+  const pass  = document.getElementById('gloginPass').value;
+  if (!pass) { _gloginShake('gloginPass'); return; }
+
+  // Mostra loading no botão
+  const btn = document.querySelector('#gloginStepPass .glogin-btn-next');
+  btn.textContent = 'A verificar...';
+  btn.disabled = true;
+
+  // Gera avatar com iniciais
+  const name   = email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  const avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=4285F4&color=fff&bold=true&size=96`;
+
+  // Simula verificação (1s)
+  await new Promise(r => setTimeout(r, 1000));
+
+  // Mostra etapa de confirmação
+  document.getElementById('gloginStepPass').style.display = 'none';
+  document.getElementById('gloginStepDone').style.display = 'block';
+  document.getElementById('gloginAvatar').src             = avatar;
+  document.getElementById('gloginWelcomeName').textContent = `Olá, ${name}`;
+  document.getElementById('gloginWelcomeEmail').textContent = email;
+
+  btn.textContent = 'Próxima';
+  btn.disabled = false;
+
+  // Salva dados temporários
+  window._pendingUser = { name, email, picture: avatar };
 }
+
+function gloginConfirm() {
+  if (!window._pendingUser) return;
+  currentUser = window._pendingUser;
+  delete window._pendingUser;
+  localStorage.setItem('av_user', JSON.stringify(currentUser));
+  closeLoginScreen();
+  showUserProfile();
+  showToast(`👋 Bem-vindo, ${currentUser.name}!`);
+}
+
+function _gloginShake(inputId) {
+  const el = document.getElementById(inputId);
+  el.classList.add('glogin-shake');
+  setTimeout(() => el.classList.remove('glogin-shake'), 500);
+  el.focus();
+}
+
+// Enter nas inputs
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('gloginEmail')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') gloginNextStep();
+  });
+  document.getElementById('gloginPass')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') gloginSubmit();
+  });
+});
 
 function showUserProfile() {
-  if (currentUser) {
-    document.getElementById('googleLoginDiv').style.display = 'none';
-    document.getElementById('userProfile').style.display = 'flex';
-    document.getElementById('userPhoto').src = currentUser.picture;
-    document.getElementById('userName').textContent = currentUser.name;
-  }
+  if (!currentUser) return;
+  document.getElementById('googleLoginDiv').style.display = 'none';
+  document.getElementById('userProfile').style.display    = 'flex';
+  document.getElementById('userPhoto').src                = currentUser.picture || '';
+  document.getElementById('userName').textContent         = currentUser.name;
 }
 
 function handleLogout() {
   currentUser = null;
   localStorage.removeItem('av_user');
   document.getElementById('userProfile').style.display = 'none';
-  document.getElementById('googleLoginDiv').style.display = 'block';
+  renderLoginBtn();
   showToast('👋 Você foi desconectado.');
 }
 
-// Initialize Login on load
 window.addEventListener('load', initLogin);
 
 // ── PAGES ─────────────────────────────────────
@@ -109,6 +257,8 @@ function showPage(name) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 
   if (name === 'favorites') renderFavorites();
+  if (name === 'profile')   renderProfilePage();
+  if (name === 'seasons' && seasonAllAnime.length === 0) loadSeasonAnime();
   if (name === 'search' && document.getElementById('searchGrid').children.length === 0) {
     loadSearchPage();
   }
@@ -230,11 +380,18 @@ function renderFavorites() {
 }
 
 // ── HERO SECTION ──────────────────────────────
-function setHero(anime) {
+async function setHero(anime) {
   heroAnime = anime;
   document.getElementById('heroTitle').textContent  = anime.title;
   document.getElementById('heroDesc').textContent   = anime.synopsis || 'Sem sinopse disponível.';
   document.getElementById('heroImg').src            = anime.images?.jpg?.large_image_url || '';
+
+  // Traduz sinopse do hero em background
+  if (anime.synopsis) {
+    translateToPT(anime.synopsis).then(translated => {
+      document.getElementById('heroDesc').textContent = translated;
+    });
+  }
 
   const score  = anime.score ? `⭐ ${anime.score.toFixed(1)}` : '';
   const eps    = anime.episodes ? `${anime.episodes} eps` : '';
@@ -364,6 +521,80 @@ document.getElementById('searchInput').addEventListener('input', (e) => {
   }
 });
 
+// ── SEASONS PAGE ──────────────────────────────
+let seasonYear     = new Date().getFullYear();
+let seasonCurrent  = 'winter';
+let seasonAllAnime = [];
+let seasonTypeFilter = '';
+
+const SEASON_NAMES = { winter: 'Inverno', spring: 'Primavera', summer: 'Verão', fall: 'Outono' };
+
+function changeSeasonYear(delta) {
+  const newYear = seasonYear + delta;
+  if (newYear < 1990 || newYear > new Date().getFullYear() + 1) return;
+  seasonYear = newYear;
+  document.getElementById('seasonYearDisplay').textContent = seasonYear;
+  loadSeasonAnime();
+}
+
+function selectSeasonTab(el, season) {
+  document.querySelectorAll('.season-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  seasonCurrent = season;
+  loadSeasonAnime();
+}
+
+function filterSeasonType(el, type) {
+  document.querySelectorAll('.season-filter-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  seasonTypeFilter = type;
+  renderSeasonGrid();
+}
+
+async function loadSeasonAnime() {
+  showSpinner();
+  const grid = document.getElementById('seasonsGrid');
+  const empty = document.getElementById('seasonsEmpty');
+  grid.innerHTML = '';
+  empty.style.display = 'none';
+
+  try {
+    await sleep(DELAY_MS);
+    const res = await fetchAPI(`/seasons/${seasonYear}/${seasonCurrent}`);
+    seasonAllAnime = res.data || [];
+    cacheAnime(seasonAllAnime);
+    renderSeasonGrid();
+  } catch (err) {
+    console.error('Erro ao carregar temporada:', err);
+    showToast('⚠️ Erro ao carregar temporada.');
+  } finally {
+    hideSpinner();
+  }
+}
+
+function renderSeasonGrid() {
+  const grid  = document.getElementById('seasonsGrid');
+  const empty = document.getElementById('seasonsEmpty');
+  const count = document.getElementById('seasonCount');
+
+  let list = seasonAllAnime;
+  if (seasonTypeFilter) {
+    list = list.filter(a => (a.type || '').toLowerCase() === seasonTypeFilter);
+  }
+
+  grid.innerHTML = '';
+
+  if (list.length === 0) {
+    empty.style.display = 'block';
+    count.textContent = '';
+    return;
+  }
+
+  empty.style.display = 'none';
+  count.textContent = `${list.length} anime${list.length !== 1 ? 's' : ''}`;
+  list.forEach((a, i) => grid.appendChild(buildCard(a, null)));
+}
+
 // ── TRAILERS PAGE ─────────────────────────────
 async function loadTrailers() {
   showSpinner();
@@ -411,6 +642,7 @@ function renderTrailers(list) {
     const img = anime.images?.jpg?.large_image_url || anime.images?.jpg?.image_url || '';
     const score = anime.score ? anime.score.toFixed(1) : 'N/A';
     const status = anime.status || 'Desconhecido';
+    const synopsisOriginal = (anime.synopsis || 'Sinopse indisponível.').substring(0, 120);
 
     card.innerHTML = `
       <div class="trailer-img-wrap">
@@ -431,7 +663,7 @@ function renderTrailers(list) {
           <span><i class="ri-circle-fill" style="font-size:0.4rem;margin:0 4px"></i> ${status}</span>
           ${anime.episodes ? `<span><i class="ri-play-list-line"></i> ${anime.episodes} eps</span>` : ''}
         </div>
-        <p class="trailer-synopsis">${(anime.synopsis || 'Sinopse indisponível.').substring(0, 120)}...</p>
+        <p class="trailer-synopsis" data-trailer-synopsis="${index}">${synopsisOriginal}...</p>
         <div class="streaming-platforms">
           <div class="platform-label">Onde assistir:</div>
           ${streamHTML}
@@ -443,7 +675,200 @@ function renderTrailers(list) {
     `;
 
     grid.appendChild(card);
+
+    // Traduz sinopse em background
+    if (anime.synopsis) {
+      translateToPT(synopsisOriginal).then(translated => {
+        const el = grid.querySelector(`[data-trailer-synopsis="${index}"]`);
+        if (el) el.textContent = translated + '...';
+      });
+    }
   });
+}
+
+// ── EPISODES CACHE ────────────────────────────
+const _episodesCache  = new Map(); // animeId → array de episódios (lista)
+const _epDetailCache  = new Map(); // `${animeId}-${epNum}` → detalhe do ep
+
+async function fetchEpisodes(animeId, totalEps) {
+  if (_episodesCache.has(animeId)) return _episodesCache.get(animeId);
+
+  const pages = totalEps ? Math.ceil(totalEps / 100) : 1;
+  const safePages = Math.min(pages, 5); // máx 500 eps via API
+  const results = [];
+
+  for (let p = 1; p <= safePages; p++) {
+    try {
+      await sleep(DELAY_MS);
+      const res = await fetchAPI(`/anime/${animeId}/episodes?page=${p}`);
+      results.push(...(res.data || []));
+      if (!res.pagination?.has_next_page) break;
+    } catch { break; }
+  }
+
+  _episodesCache.set(animeId, results);
+  return results;
+}
+
+async function fetchEpDetail(animeId, epNum) {
+  const key = `${animeId}-${epNum}`;
+  if (_epDetailCache.has(key)) return _epDetailCache.get(key);
+
+  try {
+    await sleep(DELAY_MS);
+    const res  = await fetchAPI(`/anime/${animeId}/episodes/${epNum}`);
+    const data = res.data || null;
+    _epDetailCache.set(key, data);
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+// ── EP MODAL ──────────────────────────────────
+function showEpModal(epNum, title, synopsis, aired, score) {
+  document.getElementById('epModal')?.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'epModal';
+  modal.className = 'ep-modal-overlay';
+  modal.innerHTML = `
+    <div class="ep-modal">
+      <button class="ep-modal-close" onclick="document.getElementById('epModal').remove()">
+        <i class="ri-close-line"></i>
+      </button>
+      <div class="ep-modal-header">
+        <span class="ep-modal-num">Episódio ${epNum}</span>
+        ${aired  ? `<span class="ep-modal-aired"><i class="ri-calendar-line"></i> ${aired}</span>` : ''}
+        ${score  ? `<span class="ep-modal-aired"><i class="ri-star-fill" style="color:#fbbf24"></i> ${score}</span>` : ''}
+      </div>
+      <h3 class="ep-modal-title">${title || `Episódio ${epNum}`}</h3>
+      <p class="ep-modal-synopsis" id="epModalSynopsis">
+        <span class="ep-loading-text"><i class="ri-loader-4-line ri-spin"></i> Buscando descrição...</span>
+      </p>
+    </div>
+  `;
+
+  modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+  document.body.appendChild(modal);
+  requestAnimationFrame(() => modal.classList.add('active'));
+
+  // Preenche sinopse depois
+  if (synopsis) {
+    document.getElementById('epModalSynopsis').textContent = synopsis;
+  }
+}
+
+function updateEpModalSynopsis(text) {
+  const el = document.getElementById('epModalSynopsis');
+  if (el) el.textContent = text || 'Descrição não disponível para este episódio.';
+}
+
+// ── SEASONS (temporadas do anime) ─────────────
+const _relationsCache = new Map();
+
+async function fetchAnimeSeasons(animeId) {
+  if (_relationsCache.has(animeId)) return _relationsCache.get(animeId);
+
+  try {
+    await sleep(DELAY_MS);
+    const res = await fetchAPI(`/anime/${animeId}/relations`);
+    const relations = res.data || [];
+
+    // Pega sequências e prequelas para montar a lista de temporadas
+    const sequels   = relations.find(r => r.relation === 'Sequel')?.entry    || [];
+    const prequels  = relations.find(r => r.relation === 'Prequel')?.entry   || [];
+    const altVer    = relations.find(r => r.relation === 'Alternative Version')?.entry || [];
+
+    const result = { sequels, prequels, altVer };
+    _relationsCache.set(animeId, result);
+    return result;
+  } catch {
+    return { sequels: [], prequels: [], altVer: [] };
+  }
+}
+
+// Monta lista ordenada de temporadas: [{ mal_id, title, season: 1 }, ...]
+async function buildSeasonList(currentAnime) {
+  const seasons = [];
+  const visited = new Set();
+
+  // Função recursiva para subir até a raiz (prequela)
+  async function walkBack(id, depth = 0) {
+    if (depth > 10 || visited.has(id)) return;
+    visited.add(id);
+    const rel = await fetchAnimeSeasons(id);
+    if (rel.prequels.length > 0) {
+      for (const p of rel.prequels) {
+        await walkBack(p.mal_id, depth + 1);
+      }
+    }
+    seasons.push(id);
+  }
+
+  await walkBack(currentAnime.mal_id);
+
+  // Adiciona sequências a partir do anime atual
+  async function walkForward(id, depth = 0) {
+    if (depth > 10 || visited.has(id)) return;
+    visited.add(id);
+    const rel = await fetchAnimeSeasons(id);
+    for (const s of rel.sequels) {
+      seasons.push(s.mal_id);
+      await walkForward(s.mal_id, depth + 1);
+    }
+  }
+
+  await walkForward(currentAnime.mal_id);
+
+  // Remove duplicatas mantendo ordem
+  return [...new Set(seasons)];
+}
+
+async function renderSeasonsSection(currentAnime) {
+  const container = document.getElementById('seasons-section');
+  if (!container) return;
+
+  container.innerHTML = `<div class="eps-loading"><i class="ri-loader-4-line ri-spin"></i> Buscando temporadas...</div>`;
+
+  const seasonIds = await buildSeasonList(currentAnime);
+
+  if (seasonIds.length <= 1) {
+    container.innerHTML = '';
+    return; // só uma temporada, não precisa mostrar nada
+  }
+
+  // Busca título de cada temporada (usa cache se disponível)
+  const seasonItems = await Promise.all(seasonIds.map(async (id, idx) => {
+    const cached = _cache.get(id);
+    if (cached) return { mal_id: id, title: cached.title, num: idx + 1 };
+    try {
+      await sleep(DELAY_MS);
+      const res = await fetchAPI(`/anime/${id}`);
+      const d = res.data;
+      cacheAnime([d]);
+      return { mal_id: id, title: d.title, num: idx + 1 };
+    } catch {
+      return { mal_id: id, title: `Temporada ${idx + 1}`, num: idx + 1 };
+    }
+  }));
+
+  const currentIdx = seasonItems.findIndex(s => s.mal_id === currentAnime.mal_id);
+
+  container.innerHTML = `
+    <div class="seasons-strip">
+      ${seasonItems.map((s, i) => `
+        <button
+          class="season-pill ${s.mal_id === currentAnime.mal_id ? 'active' : ''}"
+          onclick="showDetail(${s.mal_id})"
+          title="${escapeStr(s.title)}"
+        >
+          <span class="season-pill-num">T${s.num}</span>
+          <span class="season-pill-title">${s.title}</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
 }
 
 // ── DETAIL PAGE ───────────────────────────────
@@ -462,13 +887,77 @@ async function showDetail(id) {
     const chars = (charsRes.data || []).slice(0, 12);
     cacheAnime([a]);
 
+    // Renderiza imediatamente com sinopse original
     renderDetail(a, chars);
+
+    // Traduz sinopse em background e atualiza o elemento
+    if (a.synopsis) {
+      translateToPT(a.synopsis).then(translated => {
+        const el = document.getElementById(`synopsis-${id}`);
+        if (el && translated) el.textContent = translated;
+      });
+    }
+
+    // Busca episódios em background
+    if (a.episodes && a.episodes > 0) {
+      fetchEpisodes(id, a.episodes).then(epList => {
+        renderEpisodesGrid(id, a.episodes, epList);
+      });
+    }
+
+    // Busca temporadas em background
+    renderSeasonsSection(a);
+
   } catch (err) {
     console.error('Erro ao carregar detalhes:', err);
     document.getElementById('detailContent').innerHTML =
       `<div class="empty-state"><i class="ri-error-warning-line"></i><p>Erro ao carregar detalhes.</p></div>`;
   } finally {
     hideSpinner();
+  }
+}
+
+function renderEpisodesGrid(animeId, totalEps, epList) {
+  const container = document.getElementById(`eps-grid-${animeId}`);
+  if (!container) return;
+
+  // Remove o loading
+  const loadingEl = container.previousElementSibling;
+  if (loadingEl?.classList.contains('eps-loading')) loadingEl.remove();
+
+  // Na rota /anime/{id}/episodes, mal_id = número do episódio
+  const epMap = new Map(epList.map(e => [e.mal_id, e]));
+
+  container.innerHTML = '';
+  const count = Math.min(totalEps || epList.length, 500);
+
+  for (let i = 1; i <= count; i++) {
+    const ep  = epMap.get(i);
+    const btn = document.createElement('button');
+    btn.className = 'ep-btn' + (ep ? ' ep-has-info' : '');
+    btn.textContent = `Ep ${i}`;
+    btn.title = ep?.title || `Episódio ${i}`;
+
+    btn.addEventListener('click', async () => {
+      // Dados básicos da lista
+      const aired = ep?.aired ? new Date(ep.aired).toLocaleDateString('pt-BR') : '';
+      const score = ep?.score || '';
+
+      // Abre modal imediatamente com loading
+      showEpModal(i, ep?.title || '', null, aired, score);
+
+      // Busca detalhe completo do episódio (tem synopsis)
+      const detail = await fetchEpDetail(animeId, i);
+      let synopsis = detail?.synopsis || ep?.synopsis || '';
+
+      if (synopsis) {
+        synopsis = await translateToPT(synopsis);
+      }
+
+      updateEpModalSynopsis(synopsis);
+    });
+
+    container.appendChild(btn);
   }
 }
 
@@ -480,25 +969,26 @@ function renderDetail(a, chars) {
   const img     = a.images?.jpg?.large_image_url  || '';
   const genres  = (a.genres || []).map(g => `<span class="genre-tag">${g.name}</span>`).join('');
 
-  // Episodes buttons
+  // Episodes placeholder — preenchido depois por renderEpisodesGrid
   let epsHtml = '';
-  if (a.episodes && a.episodes <= 200) {
-    const btns = Array.from({ length: a.episodes }, (_, i) =>
-      `<button class="ep-btn">Ep ${i + 1}</button>`
-    ).join('');
-    epsHtml = `<div class="episodes-grid">${btns}</div>`;
+  if (a.episodes && a.episodes > 0) {
+    epsHtml = `
+      <div class="eps-loading"><i class="ri-loader-4-line ri-spin"></i> Carregando episódios...</div>
+      <div class="episodes-grid" id="eps-grid-${a.mal_id}"></div>
+    `;
   } else {
-    epsHtml = `<p style="color:var(--text-muted)">
-      ${a.episodes ? a.episodes + ' episódios disponíveis' : 'Informação de episódios não disponível'}
-    </p>`;
+    epsHtml = `<p style="color:var(--text-muted)">Informação de episódios não disponível.</p>`;
   }
 
-  // Characters
+  // Characters — clicáveis
   const charsHtml = chars.length
     ? chars.map(c => `
-        <div class="char-card">
+        <div class="char-card" onclick="showCharModal(${c.character.mal_id})" title="Ver ficha de ${c.character.name}">
           <img src="${c.character.images?.jpg?.image_url || ''}" alt="${c.character.name}" loading="lazy" />
-          <p>${c.character.name}</p>
+          <div class="char-card-body">
+            <p class="char-name">${c.character.name}</p>
+            <span class="char-role">${c.role || ''}</span>
+          </div>
         </div>`
       ).join('')
     : '<p style="color:var(--text-muted)">Sem dados de personagens.</p>';
@@ -525,12 +1015,12 @@ function renderDetail(a, chars) {
           ${a.year ? `<span class="stat-chip"><i class="ri-calendar-line"></i> ${a.year}</span>` : ''}
         </div>
         <div class="detail-genres">${genres}</div>
-        <p class="detail-synopsis">${a.synopsis || 'Sinopse não disponível.'}</p>
+        <p class="detail-synopsis" id="synopsis-${a.mal_id}">${a.synopsis || 'Sinopse não disponível.'}</p>
         <div class="detail-actions">
           ${a.trailer?.youtube_id ? `
-          <button class="btn-trailer" onclick="openTrailer('${a.trailer.youtube_id}', '${escapeStr(a.title)}')">
-            <i class="ri-youtube-fill"></i> Assistir Trailer
-          </button>` : ''}
+          <a class="btn-trailer" href="https://www.youtube.com/watch?v=${a.trailer.youtube_id}" target="_blank" rel="noopener">
+            <i class="ri-youtube-fill"></i> Ver Trailer no YouTube
+          </a>` : ''}
           <button class="btn-primary" onclick="openMAL(${a.mal_id})">
             <i class="ri-external-link-line"></i> Ver no MyAnimeList
           </button>
@@ -542,7 +1032,34 @@ function renderDetail(a, chars) {
       </div>
     </div>
 
+    ${(() => {
+      const ytId = a.trailer?.youtube_id
+        || (a.trailer?.url?.includes('youtube') ? a.trailer.url.match(/[?&]v=([^&]+)/)?.[1] : null)
+        || (a.trailer?.youtube_url?.includes('v=') ? a.trailer.youtube_url.match(/[?&]v=([^&]+)/)?.[1] : null);
+      if (!ytId) return '';
+      return `
+      <div class="trailer-preview-wrap">
+        <h3 class="trailer-section-title"><i class="ri-youtube-fill" style="color:#ff0000"></i> Trailer Oficial</h3>
+        <a class="trailer-preview" href="https://www.youtube.com/watch?v=${ytId}" target="_blank" rel="noopener">
+          <img
+            src="https://img.youtube.com/vi/${ytId}/maxresdefault.jpg"
+            onerror="this.src='https://img.youtube.com/vi/${ytId}/hqdefault.jpg'"
+            alt="Trailer de ${escapeStr(a.title)}"
+          />
+          <div class="trailer-preview-overlay">
+            <div class="trailer-preview-play"><i class="ri-play-fill"></i></div>
+            <div class="trailer-preview-label">
+              <span>Assistir Trailer Oficial</span>
+              <span class="trailer-preview-sub">Abre no YouTube</span>
+            </div>
+          </div>
+        </a>
+      </div>`;
+    })()}
+
     <div class="detail-sections">
+      <div id="seasons-section"></div>
+
       <div class="detail-section">
         <h3><i class="ri-play-list-line"></i> Episódios</h3>
         ${epsHtml}
@@ -567,6 +1084,122 @@ function renderDetail(a, chars) {
       </div>
     </div>
   `;
+}
+
+// ── CHARACTER MODAL ───────────────────────────
+const _charCache = new Map();
+
+// Extrai campos estruturados do campo "about" do personagem
+function parseCharAbout(about) {
+  if (!about) return {};
+  const fields = {};
+  const lines  = about.split('\n');
+
+  const patterns = [
+    { key: 'age',        label: 'Idade',          regex: /^Age:\s*(.+)/i },
+    { key: 'birthday',   label: 'Aniversário',    regex: /^Birthday:\s*(.+)/i },
+    { key: 'height',     label: 'Altura',         regex: /^Height:\s*(.+)/i },
+    { key: 'weight',     label: 'Peso',           regex: /^Weight:\s*(.+)/i },
+    { key: 'blood',      label: 'Tipo sanguíneo', regex: /^Blood\s*type:\s*(.+)/i },
+    { key: 'gender',     label: 'Gênero',         regex: /^Gender:\s*(.+)/i },
+    { key: 'food',       label: 'Comida favorita',regex: /^Fav(?:ou?rite)?\s*food:\s*(.+)/i },
+    { key: 'affiliation',label: 'Afiliação',      regex: /^Affiliation:\s*(.+)/i },
+    { key: 'occupation', label: 'Ocupação',       regex: /^Occupation:\s*(.+)/i },
+    { key: 'status',     label: 'Status',         regex: /^Status:\s*(.+)/i },
+  ];
+
+  for (const line of lines) {
+    for (const p of patterns) {
+      const m = line.match(p.regex);
+      if (m) fields[p.key] = { label: p.label, value: m[1].trim() };
+    }
+  }
+
+  // Descrição = tudo depois das linhas de metadados
+  const descStart = lines.findIndex(l => l.trim() === '' && Object.keys(fields).length > 0);
+  fields._desc = descStart >= 0
+    ? lines.slice(descStart).join('\n').trim()
+    : '';
+
+  return fields;
+}
+
+async function showCharModal(charId) {
+  // Cria modal com loading
+  document.getElementById('charModal')?.remove();
+
+  const modal = document.createElement('div');
+  modal.id = 'charModal';
+  modal.className = 'char-modal-overlay';
+  modal.innerHTML = `
+    <div class="char-modal">
+      <button class="ep-modal-close" onclick="document.getElementById('charModal').remove()">
+        <i class="ri-close-line"></i>
+      </button>
+      <div class="char-modal-loading">
+        <i class="ri-loader-4-line ri-spin"></i> Carregando ficha...
+      </div>
+    </div>
+  `;
+  modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+  document.body.appendChild(modal);
+  requestAnimationFrame(() => modal.classList.add('active'));
+
+  // Busca dados
+  let data = _charCache.get(charId);
+  if (!data) {
+    try {
+      await sleep(DELAY_MS);
+      const res = await fetchAPI(`/characters/${charId}/full`);
+      data = res.data;
+      _charCache.set(charId, data);
+    } catch {
+      modal.querySelector('.char-modal').innerHTML += `<p style="color:var(--text-muted)">Erro ao carregar dados.</p>`;
+      return;
+    }
+  }
+
+  const fields = parseCharAbout(data.about);
+  const img    = data.images?.jpg?.image_url || data.images?.webp?.image_url || '';
+  const nicks  = data.nicknames?.length ? data.nicknames.join(', ') : '';
+
+  // Traduz descrição em background
+  let desc = fields._desc || data.about?.split('\n\n').slice(-1)[0] || '';
+
+  const statsHtml = Object.entries(fields)
+    .filter(([k]) => k !== '_desc')
+    .map(([, v]) => `
+      <div class="char-stat">
+        <span class="char-stat-label">${v.label}</span>
+        <span class="char-stat-value">${v.value}</span>
+      </div>
+    `).join('');
+
+  const inner = modal.querySelector('.char-modal');
+  inner.innerHTML = `
+    <button class="ep-modal-close" onclick="document.getElementById('charModal').remove()">
+      <i class="ri-close-line"></i>
+    </button>
+    <div class="char-modal-top">
+      <img class="char-modal-img" src="${img}" alt="${data.name}" />
+      <div class="char-modal-info">
+        <h2 class="char-modal-name">${data.name}</h2>
+        ${data.name_kanji ? `<p class="char-modal-kanji">${data.name_kanji}</p>` : ''}
+        ${nicks ? `<p class="char-modal-nick">🏷️ ${nicks}</p>` : ''}
+        ${data.favorites ? `<p class="char-modal-fav"><i class="ri-heart-fill" style="color:#fb7185"></i> ${data.favorites.toLocaleString('pt-BR')} favoritos</p>` : ''}
+      </div>
+    </div>
+    ${statsHtml ? `<div class="char-stats-grid">${statsHtml}</div>` : ''}
+    ${desc ? `<div class="char-modal-desc" id="charDesc-${charId}"><i class="ri-loader-4-line ri-spin"></i> Traduzindo...</div>` : ''}
+  `;
+
+  // Traduz descrição em background
+  if (desc) {
+    translateToPT(desc.slice(0, 800)).then(translated => {
+      const el = document.getElementById(`charDesc-${charId}`);
+      if (el) el.textContent = translated;
+    });
+  }
 }
 
 function openMAL(id) {
@@ -650,6 +1283,210 @@ function escapeHtml(str) {
 
 function escapeStr(str) {
   return str.replace(/'/g, "\\'").replace(/"/g, '\\"');
+}
+
+// ── PROFILE PAGE ──────────────────────────────
+function renderProfilePage() {
+  if (!currentUser) { showPage('home'); openLoginScreen(); return; }
+
+  // Avatar e banner
+  const avatar = currentUser.picture || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser.name)}&background=8b5cf6&color=fff&bold=true&size=128`;
+  document.getElementById('profileAvatarImg').src = avatar;
+
+  const banner = currentUser.banner || '';
+  const bannerEl = document.getElementById('profileBannerBg');
+  bannerEl.style.background = banner
+    ? `url(${banner}) center/cover no-repeat`
+    : 'linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4c1d95 100%)';
+
+  // Info
+  document.getElementById('profileDisplayName').textContent = currentUser.name;
+  document.getElementById('profileEmailText').textContent   = currentUser.email || '';
+  document.getElementById('settingsNameVal').textContent    = currentUser.name;
+
+  // Stats
+  document.getElementById('statFavCount').textContent = favorites.length;
+
+  // Conta comentários em todos os animes
+  let totalComments = 0;
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.startsWith('av_comments_')) {
+      const list = JSON.parse(localStorage.getItem(key) || '[]');
+      totalComments += list.filter(c => c.user === currentUser.name).length;
+    }
+  }
+  document.getElementById('statCommentCount').textContent = totalComments;
+
+  const since = currentUser.since
+    ? new Date(currentUser.since).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })
+    : new Date().toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+  document.getElementById('statMemberSince').textContent = since;
+
+  // Salva data de entrada se não tiver
+  if (!currentUser.since) {
+    currentUser.since = new Date().toISOString();
+    localStorage.setItem('av_user', JSON.stringify(currentUser));
+  }
+
+  // Renderiza tab ativa
+  renderProfileFavs();
+}
+
+function switchProfileTab(el, tab) {
+  document.querySelectorAll('.profile-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.profile-tab-content').forEach(c => c.style.display = 'none');
+
+  if (tab === 'favs')     { document.getElementById('profileTabFavs').style.display = 'block'; renderProfileFavs(); }
+  if (tab === 'comments') { document.getElementById('profileTabComments').style.display = 'block'; renderProfileComments(); }
+  if (tab === 'settings') { document.getElementById('profileTabSettings').style.display = 'block'; }
+}
+
+function renderProfileFavs() {
+  const grid  = document.getElementById('profileFavsGrid');
+  const empty = document.getElementById('profileFavsEmpty');
+  grid.innerHTML = '';
+  if (favorites.length === 0) { empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  favorites.forEach((a, i) => grid.appendChild(buildCard(a, null)));
+}
+
+function renderProfileComments() {
+  const list  = document.getElementById('profileCommentsList');
+  const empty = document.getElementById('profileCommentsEmpty');
+  list.innerHTML = '';
+
+  const allComments = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key?.startsWith('av_comments_')) continue;
+    const animeId = key.replace('av_comments_', '');
+    const comments = JSON.parse(localStorage.getItem(key) || '[]');
+    comments
+      .filter(c => c.user === currentUser?.name)
+      .forEach(c => allComments.push({ ...c, animeId }));
+  }
+
+  if (allComments.length === 0) { empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+
+  allComments.forEach(c => {
+    const item = document.createElement('div');
+    item.className = 'profile-comment-item';
+    item.innerHTML = `
+      <div class="profile-comment-meta">
+        <span class="profile-comment-anime" onclick="showDetail(${c.animeId})">
+          <i class="ri-play-circle-line"></i> Anime #${c.animeId}
+        </span>
+        <span class="profile-comment-time">${c.time}</span>
+      </div>
+      <p class="profile-comment-text">${escapeHtml(c.text)}</p>
+    `;
+    list.appendChild(item);
+  });
+}
+
+// ── EDITAR PERFIL ─────────────────────────────
+function openEditProfileModal() {
+  if (!currentUser) return;
+  document.getElementById('editNameInput').value = currentUser.name || '';
+  document.getElementById('editBioInput').value  = currentUser.bio  || '';
+  const modal = document.getElementById('editProfileModal');
+  modal.style.display = 'flex';
+  requestAnimationFrame(() => modal.classList.add('active'));
+  setTimeout(() => document.getElementById('editNameInput').focus(), 100);
+}
+
+function closeEditProfileModal() {
+  const modal = document.getElementById('editProfileModal');
+  modal.classList.remove('active');
+  setTimeout(() => modal.style.display = 'none', 220);
+}
+
+function saveProfileEdit() {
+  const name = document.getElementById('editNameInput').value.trim();
+  const bio  = document.getElementById('editBioInput').value.trim();
+  if (!name) { document.getElementById('editNameInput').classList.add('glogin-shake'); return; }
+
+  currentUser.name = name;
+  currentUser.bio  = bio;
+  localStorage.setItem('av_user', JSON.stringify(currentUser));
+
+  // Atualiza navbar e página
+  document.getElementById('userName').textContent = name;
+  closeEditProfileModal();
+  renderProfilePage();
+  showToast('✅ Perfil atualizado!');
+}
+
+// ── UPLOAD DE IMAGENS ─────────────────────────
+function triggerAvatarUpload() {
+  document.getElementById('avatarFileInput').click();
+}
+
+function triggerBannerUpload() {
+  document.getElementById('bannerFileInput').click();
+}
+
+function handleAvatarUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    currentUser.picture = e.target.result;
+    localStorage.setItem('av_user', JSON.stringify(currentUser));
+    document.getElementById('profileAvatarImg').src = e.target.result;
+    document.getElementById('userPhoto').src         = e.target.result;
+    showToast('✅ Foto de perfil atualizada!');
+  };
+  reader.readAsDataURL(file);
+}
+
+function handleBannerUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    currentUser.banner = e.target.result;
+    localStorage.setItem('av_user', JSON.stringify(currentUser));
+    document.getElementById('profileBannerBg').style.background =
+      `url(${e.target.result}) center/cover no-repeat`;
+    showToast('✅ Capa atualizada!');
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── CONFIGURAÇÕES ─────────────────────────────
+function exportProfileData() {
+  const data = {
+    user:      currentUser,
+    favorites: favorites,
+    comments:  {},
+  };
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.startsWith('av_comments_')) {
+      data.comments[key] = JSON.parse(localStorage.getItem(key));
+    }
+  }
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = 'meu-perfil-animeguia.json';
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('📦 Dados exportados!');
+}
+
+function confirmClearFavorites() {
+  if (!confirm('Tem certeza? Isso vai remover todos os seus favoritos.')) return;
+  favorites = [];
+  localStorage.setItem('av_favorites', '[]');
+  updateFavBadge();
+  renderProfilePage();
+  showToast('🗑️ Favoritos removidos.');
 }
 
 // ── INIT ──────────────────────────────────────
