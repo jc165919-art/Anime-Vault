@@ -6,8 +6,10 @@
 'use strict';
 
 // ── CONFIG ────────────────────────────────────
-const API_BASE   = 'https://api.jikan.moe/v4';
-const DELAY_MS   = 400; // respect rate limit (3 req/s)
+const ANILIST_API     = 'https://graphql.anilist.co';
+const DELAY_MS        = 600;
+const API_RETRY_LIMIT = 4;
+const API_RETRY_DELAY = 1200;
 
 // ── STATE ─────────────────────────────────────
 let favorites       = JSON.parse(localStorage.getItem('av_favorites') || '[]');
@@ -25,11 +27,250 @@ let currentUser     = JSON.parse(localStorage.getItem('av_user') || 'null');
 // ── UTILS ─────────────────────────────────────
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+async function queryAniList(query, variables = {}) {
+  const res = await fetch(ANILIST_API, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    },
+    body: JSON.stringify({ query, variables }),
+  });
+
+  const json = await res.json().catch(() => null);
+  if (!res.ok || json?.errors) {
+    const message = json?.errors?.[0]?.message || `AniList error ${res.status}`;
+    throw new Error(message);
+  }
+  return json.data;
+}
+
+function normalizeMedia(media) {
+  const title = media.title?.english || media.title?.romaji || media.title?.native || 'Sem título';
+  const cover = media.coverImage?.extraLarge || media.coverImage?.large || media.coverImage?.medium || '';
+  const image = media.coverImage?.large || media.coverImage?.medium || cover || '';
+
+  const trailerId = media.trailer?.site === 'youtube' ? media.trailer.id : null;
+  const score = media.averageScore ? media.averageScore / 10 : null;
+  const status = media.status ? media.status.replace(/_/g, ' ').toLowerCase() : '';
+
+  return {
+    mal_id: media.idMal || media.id,
+    id: media.id,
+    title,
+    title_japanese: media.title?.native || '',
+    images: { jpg: { large_image_url: cover, image_url: image } },
+    type: media.format || 'ANIME',
+    episodes: media.episodes || 0,
+    trailer: trailerId ? { youtube_id: trailerId, youtube_url: `https://www.youtube.com/watch?v=${trailerId}`, url: `https://www.youtube.com/watch?v=${trailerId}` } : {},
+    score,
+    status,
+    synopsis: media.description ? media.description.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '') : 'Sinopse não disponível.',
+    genres: (media.genres || []).map(name => ({ name })),
+    rank: media.rankings?.length ? media.rankings[0].rank : null,
+    year: media.startDate?.year || null,
+    url: media.siteUrl || '',
+    siteUrl: media.siteUrl || '',
+  };
+}
+
+function normalizeCharacterEdge(edge) {
+  const character = edge.node;
+  return {
+    character: {
+      mal_id: character.id,
+      name: character.name?.full || 'Personagem',
+      images: { jpg: { image_url: character.image?.large || character.image?.medium || '' } },
+    },
+    role: edge.role || '',
+  };
+}
+
+function mapAniListStatus(status) {
+  const map = {
+    airing: 'RELEASING',
+    complete: 'FINISHED',
+    upcoming: 'NOT_YET_RELEASED',
+    RELEASING: 'RELEASING',
+    FINISHED: 'FINISHED',
+    NOT_YET_RELEASED: 'NOT_YET_RELEASED',
+  };
+  return map[status] || undefined;
+}
+
+function mapAniListSeason(season) {
+  const map = {
+    winter: 'WINTER',
+    spring: 'SPRING',
+    summer: 'SUMMER',
+    fall: 'FALL',
+  };
+  return map[season] || undefined;
+}
+
+function getCurrentAniListSeason() {
+  const month = new Date().getMonth() + 1;
+  if (month <= 2) return 'WINTER';
+  if (month <= 5) return 'SPRING';
+  if (month <= 8) return 'SUMMER';
+  return 'FALL';
+}
+
+async function searchMedia({ search = '', genre = '', status = '', minScore = 0, page = 1, perPage = 24, season, seasonYear, format }) {
+  const query = `query ($search: String, $genre: String, $status: MediaStatus, $minScore: Int, $page: Int, $perPage: Int, $season: MediaSeason, $seasonYear: Int, $format: MediaFormat) {
+      Page(page: $page, perPage: $perPage) {
+        pageInfo { total currentPage lastPage hasNextPage perPage }
+        media(search: $search, type: ANIME, genre: $genre, status: $status, averageScore_greater: $minScore, season: $season, seasonYear: $seasonYear, format: $format, sort: [SCORE_DESC, POPULARITY_DESC]) {
+          id idMal title { romaji english native } coverImage { extraLarge large medium } bannerImage description episodes status startDate { year } genres averageScore trailer { id site } rankings { rank type } siteUrl format
+        }
+      }
+    }`;
+  const variables = {
+    search: search || undefined,
+    genre: genre || undefined,
+    status: status || undefined,
+    minScore: minScore > 0 ? minScore - 1 : undefined,
+    page,
+    perPage,
+    season: season || undefined,
+    seasonYear: seasonYear || undefined,
+    format: format || undefined,
+  };
+
+  const data = await queryAniList(query, variables);
+  const list = (data.Page?.media || []).map(normalizeMedia);
+  return { data: list, pagination: data.Page?.pageInfo || {} };
+}
+
+async function fetchMediaById(id) {
+  const query = `query ($id: Int) {
+      Media(id: $id, type: ANIME) {
+        id idMal title { romaji english native } coverImage { extraLarge large medium } bannerImage description episodes status startDate { year } genres averageScore trailer { id site } rankings { rank type } siteUrl format relations { edges { relationType node { id idMal title { romaji english native } coverImage { large medium } format } } } characters(perPage: 50) { edges { role node { id name { full native } image { large medium } } } }
+      }
+    }`;
+  const data = await queryAniList(query, { id });
+  return data.Media ? normalizeMedia(data.Media) : null;
+}
+
+async function fetchMediaCharacters(id) {
+  const query = `query ($id: Int) {
+      Media(id: $id, type: ANIME) {
+        characters(perPage: 50) {
+          edges { role node { id name { full native } image { large medium } } }
+        }
+      }
+    }`;
+  const data = await queryAniList(query, { id });
+  const edges = data.Media?.characters?.edges || [];
+  return { data: edges.map(normalizeCharacterEdge) };
+}
+
+async function fetchMediaRelations(id) {
+  const query = `query ($id: Int) {
+      Media(id: $id, type: ANIME) {
+        relations { edges { relationType node { id idMal title { romaji english native } coverImage { large medium } format } } }
+      }
+    }`;
+  const data = await queryAniList(query, { id });
+  const groups = {};
+  const edges = data.Media?.relations?.edges || [];
+
+  edges.forEach(edge => {
+    const relation = edge.relationType || 'Other';
+    if (!groups[relation]) groups[relation] = [];
+    groups[relation].push({
+      mal_id: edge.node.idMal || edge.node.id,
+      title: edge.node.title?.romaji || edge.node.title?.english || edge.node.title?.native || 'Sem título',
+    });
+  });
+
+  return { data: Object.keys(groups).map(relation => ({ relation, entry: groups[relation] })) };
+}
+
+async function fetchCharacterById(charId) {
+  const query = `query ($id: Int) {
+      Character(id: $id) {
+        id name { full native } image { large medium } description favourites
+      }
+    }`;
+  const data = await queryAniList(query, { id: charId });
+  return data.Character ? {
+    name: data.Character.name?.full || 'Personagem',
+    name_kanji: data.Character.name?.native || '',
+    images: { jpg: { image_url: data.Character.image?.large || data.Character.image?.medium || '' } },
+    about: data.Character.description || '',
+    favorites: data.Character.favourites || 0,
+  } : null;
+}
+
 async function fetchAPI(endpoint) {
-  const url = `${API_BASE}${endpoint}`;
-  const res  = await fetch(url);
-  if (!res.ok) throw new Error(`API error ${res.status}`);
-  return res.json();
+  const [path, query] = endpoint.split('?');
+  const params = new URLSearchParams(query || '');
+
+  if (path === '/anime') {
+    const search = params.get('q') || '';
+    const genre = params.get('genres') || '';
+    const status = mapAniListStatus(params.get('status') || '');
+    const minScore = parseInt(params.get('min_score') || '0', 10);
+    const page = parseInt(params.get('page') || '1', 10);
+    const perPage = parseInt(params.get('limit') || '24', 10);
+    return await searchMedia({ search, genre, status, minScore, page, perPage });
+  }
+
+  if (path.startsWith('/top/anime')) {
+    const perPage = parseInt(params.get('limit') || '24', 10);
+    const filter = params.get('filter');
+    const type = params.get('type');
+    const status = filter === 'airing' ? 'RELEASING' : undefined;
+    const format = type === 'tv' ? 'TV' : undefined;
+    return await searchMedia({ search: '', genre: '', status, minScore: 0, page: 1, perPage, format });
+  }
+
+  if (path === '/seasons/now') {
+    const perPage = parseInt(params.get('limit') || '16', 10);
+    const season = getCurrentAniListSeason();
+    const seasonYear = new Date().getFullYear();
+    return await searchMedia({ page: 1, perPage, season, seasonYear });
+  }
+
+  if (path.startsWith('/seasons/')) {
+    const parts = path.split('/');
+    const year = parseInt(parts[2], 10);
+    const season = mapAniListSeason(parts[3]);
+    return await searchMedia({ page: 1, perPage: 24, season, seasonYear: year });
+  }
+
+  if (path.match(/^\/anime\/\d+\/episodes/)) {
+    return { data: [] };
+  }
+
+  if (path.match(/^\/anime\/\d+\/characters$/)) {
+    const id = parseInt(path.split('/')[2], 10);
+    return await fetchMediaCharacters(id);
+  }
+
+  if (path.match(/^\/anime\/\d+\/relations$/)) {
+    const id = parseInt(path.split('/')[2], 10);
+    return await fetchMediaRelations(id);
+  }
+
+  if (path.match(/^\/anime\/\d+$/)) {
+    const id = parseInt(path.split('/')[2], 10);
+    return { data: await fetchMediaById(id) };
+  }
+
+  if (path.match(/^\/anime\/\d+\/full$/)) {
+    const id = parseInt(path.split('/')[2], 10);
+    return { data: await fetchMediaById(id) };
+  }
+
+  if (path.match(/^\/characters\/\d+\/full$/)) {
+    const id = parseInt(path.split('/')[2], 10);
+    const character = await fetchCharacterById(id);
+    return { data: character };
+  }
+
+  throw new Error(`Unsupported endpoint: ${endpoint}`);
 }
 
 // ── TRADUÇÃO (Google Translate → fallback MyMemory) ──
@@ -223,6 +464,15 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('gloginPass')?.addEventListener('keydown', e => {
     if (e.key === 'Enter') gloginSubmit();
+  });
+
+  document.getElementById('searchInput')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      searchQuery = e.target.value.trim();
+      showPage('search');
+      loadSearchPage(true);
+    }
   });
 });
 
@@ -460,6 +710,8 @@ async function loadSearchPage(reset = true) {
   }
 
   showSpinner();
+  showSearchMessage('Buscando animes...', 'info');
+
   try {
     let endpoint = '';
 
@@ -479,18 +731,44 @@ async function loadSearchPage(reset = true) {
     cacheAnime(list);
 
     const grid = document.getElementById('searchGrid');
+    grid.innerHTML = '';
     list.forEach((a, i) => grid.appendChild(buildCard(a, null)));
 
-    // Show/hide load more button
     document.getElementById('loadMoreSearch').style.display =
       res.pagination?.has_next_page ? 'flex' : 'none';
 
+    if (list.length === 0) {
+      showSearchMessage(
+        searchQuery.trim()
+          ? 'Nenhum anime encontrado para essa busca.'
+          : 'Nenhum anime disponível no momento. Tente novamente mais tarde.',
+        'info'
+      );
+    } else {
+      clearSearchMessage();
+    }
+
   } catch (err) {
     console.error('Erro na busca:', err);
+    document.getElementById('searchGrid').innerHTML = '';
+    document.getElementById('loadMoreSearch').style.display = 'none';
+    showSearchMessage('Erro ao buscar animes. Tente novamente em alguns segundos.', 'error');
     showToast('⚠️ Erro ao buscar animes.');
   } finally {
     hideSpinner();
   }
+}
+
+function showSearchMessage(message, type = 'info') {
+  const el = document.getElementById('searchStatus');
+  if (!el) return;
+  el.textContent = message || '';
+  el.className = `search-status ${type}`;
+  el.style.display = message ? 'block' : 'none';
+}
+
+function clearSearchMessage() {
+  showSearchMessage('', 'info');
 }
 
 async function loadMoreSearch() {
@@ -878,10 +1156,19 @@ async function showDetail(id) {
 
   try {
     await sleep(DELAY_MS);
-    const [animeRes, charsRes] = await Promise.all([
-      fetchAPI(`/anime/${id}/full`),
-      fetchAPI(`/anime/${id}/characters`),
-    ]);
+    let animeRes;
+    let charsRes = { data: [] };
+
+    try {
+      animeRes = await fetchAPI(`/anime/${id}/full`);
+      charsRes = await fetchAPI(`/anime/${id}/characters`);
+    } catch (err) {
+      console.warn('showDetail: primary fetch failed', err);
+      showToast('⚠️ Detalhes demoraram a carregar. Tentando novamente...');
+      animeRes = await fetchAPI(`/anime/${id}`).catch(() => null);
+      charsRes = await fetchAPI(`/anime/${id}/characters`).catch(() => ({ data: [] }));
+      if (!animeRes) throw err;
+    }
 
     const a     = animeRes.data;
     const chars = (charsRes.data || []).slice(0, 12);

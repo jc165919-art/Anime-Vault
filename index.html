@@ -174,22 +174,22 @@
         <div class="filters">
           <select id="filterGenre" onchange="applyFilters()">
             <option value="">Todos os Gêneros</option>
-            <option value="1">Ação</option>
-            <option value="2">Aventura</option>
-            <option value="4">Comédia</option>
-            <option value="8">Drama</option>
-            <option value="10">Fantasia</option>
-            <option value="14">Horror</option>
-            <option value="22">Romance</option>
-            <option value="24">Sci-Fi</option>
-            <option value="36">Slice of Life</option>
-            <option value="37">Sobrenatural</option>
+            <option value="Action">Ação</option>
+            <option value="Adventure">Aventura</option>
+            <option value="Comedy">Comédia</option>
+            <option value="Drama">Drama</option>
+            <option value="Fantasy">Fantasia</option>
+            <option value="Horror">Horror</option>
+            <option value="Romance">Romance</option>
+            <option value="Sci-Fi">Sci-Fi</option>
+            <option value="Slice of Life">Slice of Life</option>
+            <option value="Supernatural">Sobrenatural</option>
           </select>
           <select id="filterStatus" onchange="applyFilters()">
             <option value="">Todos os Status</option>
-            <option value="airing">Em exibição</option>
-            <option value="complete">Completo</option>
-            <option value="upcoming">Em breve</option>
+            <option value="RELEASING">Em exibição</option>
+            <option value="FINISHED">Completo</option>
+            <option value="NOT_YET_RELEASED">Em breve</option>
           </select>
           <select id="filterScore" onchange="applyFilters()">
             <option value="">Qualquer nota</option>
@@ -199,6 +199,7 @@
           </select>
         </div>
       </div>
+      <div class="search-status" id="searchStatus" style="display:none;"></div>
       <div class="cards-grid" id="searchGrid"></div>
       <div class="load-more-wrap">
         <button class="btn-load-more" id="loadMoreSearch" onclick="loadMoreSearch()">
